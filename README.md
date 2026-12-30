@@ -7,7 +7,8 @@ A IA só faz a leitura; o cálculo é feito no código (`web/src/utils/quote.js`
 |---|---|
 | `supabase/migrations/` | Tabelas, regras de acesso (RLS), função `salvar_orcamento` e bucket `orcamentos` |
 | `web/` | Sistema em React (Vite + styled-components) |
-| `web/src/services/gemini.js` | Leitura do desenho com a IA (único arquivo que conhece o fornecedor) |
+| `supabase/functions/ler-desenho/` | Edge Function que chama a IA (Gemini) com a chave guardada no Supabase |
+| `web/src/services/gemini.js` | Envia o arquivo para a Edge Function `ler-desenho` |
 | `web/src/services/quotes.js` | Salvar orçamento: arquivos no Storage, dados no banco e planilha Excel |
 | `web/src/utils/quote.js` | Regras de cálculo (qtd × R$/m) |
 
@@ -19,6 +20,16 @@ já foi executado no SQL Editor. Para um projeto novo, cole e execute o mesmo ar
 Tabelas: `orcamentos`, `orcamento_arquivos`, `orcamento_itens`, `precos_materiais` e `uso_ia`.
 Arquivos (PDFs originais e planilhas) ficam no bucket privado `orcamentos`, em `<id do orçamento>/`.
 
+## Leitura com IA (Edge Function)
+
+A função `ler-desenho` já está publicada no Supabase (Edge Functions). Ela precisa do segredo:
+
+- Supabase > **Edge Functions > Secrets**: `GEMINI_API_KEY` = chave do Google AI Studio.
+- Opcional: `GEMINI_MODEL` para trocar o modelo (padrão `gemini-3-flash-preview`).
+
+Para alterar a função, edite `supabase/functions/ler-desenho/index.ts` e publique de novo
+(pelo editor do painel ou com `supabase functions deploy ler-desenho`).
+
 ## Usuários
 
 1. Supabase > **Authentication > Sign In / Providers**: desative "Allow new users to sign up".
@@ -28,7 +39,7 @@ Arquivos (PDFs originais e planilhas) ficam no bucket privado `orcamentos`, em `
 
 ```bash
 cd web
-cp .env.example .env.local   # Supabase (URL e anon key) e chave do Google AI Studio
+cp .env.example .env.local   # URL e anon key do Supabase
 npm install
 npm run check                # confere as regras de cálculo
 npm run dev
@@ -36,5 +47,4 @@ npm run dev
 
 ## Próximos passos
 
-- Chamada da IA numa Edge Function (a chave do Gemini sai do navegador) antes do deploy no Vercel.
 - Histórico de orçamentos salvos (reabrir, baixar de novo) e métricas em R$.
