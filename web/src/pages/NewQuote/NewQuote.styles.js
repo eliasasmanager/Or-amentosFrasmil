@@ -17,6 +17,8 @@ const iconReset = css`
 `;
 
 export const Page = styled.div`
+  flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   min-height: 100vh;
@@ -76,6 +78,7 @@ export const Body = styled.main`
   display: flex;
   justify-content: center;
   padding: 0 80px;
+  container-type: inline-size; /* com o menu lateral sobra menos espaço: os cartões empilham pela largura daqui */
 
   @media (max-width: 900px) {
     padding: 0 24px;
@@ -88,7 +91,7 @@ export const BodyInner = styled.div`
   align-items: flex-start;
   gap: 40px;
 
-  @media (max-width: 1100px) {
+  @container (max-width: 1100px) {
     flex-direction: column;
     align-items: stretch;
   }
@@ -115,7 +118,7 @@ export const UploadCard = styled.section`
     white-space: nowrap;
   }
 
-  @media (max-width: 1100px) {
+  @container (max-width: 1100px) {
     max-width: none;
   }
 `;
@@ -388,4 +391,17 @@ export const SaveStatus = styled.p`
   font-weight: 400;
   text-align: right;
   color: ${({ $tone }) => ($tone === "erro" ? colors.remove : colors.felizText)};
+`;
+
+// Botões do topo em "Detalhes do orçamento": Apagar (vermelho) e Baixar planilha (amarelo)
+export const TopActions = styled.div`
+  display: flex;
+  flex-shrink: 0;
+  gap: 16px;
+  margin-left: auto;
+`;
+
+export const DangerButton = styled(SaveButton)`
+  background: ${colors.remove};
+  color: ${colors.white};
 `;

@@ -1,56 +1,39 @@
 import { useEffect, useState } from "react";
-import { ArrowLeft, CaretDown, CaretUp, Check, Trash, UploadSimple } from "@phosphor-icons/react";
+import { ArrowLeft, Check, FloppyDisk } from "@phosphor-icons/react";
+import Modal, { ModalButton, ModalError, ModalInput } from "../../components/Modal/Modal.jsx";
+import QuoteEditor from "./QuoteEditor.jsx";
 import { readDrawing } from "../../services/gemini.js";
 import { loadPrices, savePrice } from "../../services/prices.js";
 import { saveQuote } from "../../services/quotes.js";
 import { logUsage } from "../../services/usage.js";
 import { lineTotal, materialKey, parseNumber, parseQty, sum } from "../../utils/quote.js";
-import { formatBRL, formatNumber } from "../../utils/format.js";
+import { downloadBlob } from "../../utils/download.js";
 import {
   BackButton,
   Body,
-  BodyInner,
-  CardHead,
-  Cell,
-  DropZone,
-  FileItem,
-  FileLink,
-  FileList,
-  FilesTitle,
   Footer,
   FooterInner,
-  Grid,
-  IconButton,
-  Input,
-  MaterialsCard,
-  Notice,
   Page,
-  RemoveLink,
   SaveArea,
   SaveButton,
   SaveStatus,
-  Section,
-  SectionHead,
-  SectionToggle,
   Soft,
   TitleBlock,
   Top,
   TopInner,
-  Totals,
-  UploadCard,
 } from "./NewQuote.styles.js";
-
-const itemsLabel = (n) => `${n} ${n === 1 ? "item" : "itens"}`;
 
 // Tela "Novo orçamento" (Figma "Frasmil"): envia os desenhos, a IA lê a lista de materiais
 // de cada um e o usuário confere quantidades e valores, arquivo por arquivo.
-// "Salvar orçamento" grava no Supabase e baixa a planilha. O botão voltar ainda não faz nada.
-export default function NewQuote() {
+// "Salvar orçamento" pede o nome (modal), grava no Supabase, baixa a planilha e volta para a lista.
+export default function NewQuote({ onBack, onSaved }) {
   const [drawings, setDrawings] = useState([]);
   const [edits, setEdits] = useState({}); // ajustes por linha ("arquivo:índice"): { qtd, removed }
   const [prices, setPrices] = useState({});
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState(null); // { tone: "ok" | "erro", text }
+  const [naming, setNaming] = useState(false);
+  const [nome, setNome] = useState("");
 
   useEffect(() => {
     loadPrices()
@@ -110,7 +93,6 @@ export default function NewQuote() {
   const pesoTotal = sum(allRows, (r) => r.peso);
 
   const edit = (id, patch) => setEdits((e) => ({ ...e, [id]: { ...e[id], ...patch } }));
-  const setPrice = (key, value) => setPrices((p) => ({ ...p, [key]: value === "" ? 0 : Number(value) }));
   // Grava o preço quando o usuário sai do campo, para não salvar a cada tecla
   const persistPrice = (row) =>
     savePrice(row.key, row, row.preco).catch((err) =>
@@ -126,20 +108,21 @@ export default function NewQuote() {
       return setStatus({ tone: "erro", text: "Envie ao menos um arquivo com materiais para salvar." });
     }
 
+    setStatus(null);
+    setNaming(true); // o nome vem do modal "Salve seu orçamento"
+  }
+
+  async function saveNamed(e) {
+    e.preventDefault();
     setSaving(true);
     setStatus(null);
     try {
-      const { numero, excel } = await saveQuote({ sections: ready, valorTotal, pesoTotal });
-      const link = Object.assign(document.createElement("a"), {
-        href: URL.createObjectURL(excel),
-        download: `orcamento-${numero}.xlsx`,
-      });
-      link.click();
-      URL.revokeObjectURL(link.href);
-      setStatus({ tone: "ok", text: `Orçamento nº ${numero} salvo. A planilha foi baixada.` });
+      const ready = sections.filter((s) => s.status === "ok" && s.rows.length > 0);
+      const { numero, excel } = await saveQuote({ nome: nome.trim(), sections: ready, valorTotal, pesoTotal });
+      downloadBlob(excel, `orcamento-${numero}.xlsx`);
+      onSaved();
     } catch (err) {
       setStatus({ tone: "erro", text: err.message });
-    } finally {
       setSaving(false);
     }
   }
@@ -148,7 +131,7 @@ export default function NewQuote() {
     <Page>
       <Top>
         <TopInner>
-          <BackButton type="button" aria-label="Voltar">
+          <BackButton type="button" aria-label="Voltar" onClick={onBack}>
             <ArrowLeft size={24} />
           </BackButton>
           <TitleBlock>
@@ -159,133 +142,20 @@ export default function NewQuote() {
       </Top>
 
       <Body>
-        <BodyInner>
-          <UploadCard>
-            <CardHead $plain>
-              <h2>Faça o upload dos arquivos em PDF aqui</h2>
-              <Soft>Os arquivos devem ter um tamanho máximo de 100mb.</Soft>
-            </CardHead>
-            <DropZone>
-              <input type="file" accept="application/pdf,image/*" multiple onChange={handleFiles} />
-              <UploadSimple size={40} />
-              <strong>Clique ou arraste os arquivos aqui!</strong>
-              <Soft>Deixe a IA trabalhar para você!</Soft>
-            </DropZone>
-            <FilesTitle>Os arquivos importados irão aparecer aqui:</FilesTitle>
-            <FileList>
-              {drawings.map((d) => (
-                <FileItem key={d.id}>
-                  <FileLink href={d.url} target="_blank" rel="noreferrer" title={`Abrir ${d.arquivo} em outra aba`}>
-                    {d.arquivo} (
-                    {d.status === "lendo" ? "lendo…" : d.status === "erro" ? "erro na leitura" : itemsLabel(d.itens.length)})
-                  </FileLink>
-                  <IconButton type="button" aria-label={`Remover ${d.arquivo}`} onClick={() => removeDrawing(d)}>
-                    <Trash size={20} />
-                  </IconButton>
-                </FileItem>
-              ))}
-            </FileList>
-          </UploadCard>
-
-          <MaterialsCard>
-            <CardHead>
-              <h2>Lista de materiais</h2>
-              <Soft>Essa é a lista completa de materiais dos PDFs importados</Soft>
-            </CardHead>
-
-            <div>
-              {sections.length === 0 && (
-                <Section>
-                  <Soft>Os materiais lidos dos PDFs aparecem aqui para conferência.</Soft>
-                </Section>
-              )}
-              {sections.map((s) => (
-                <Section key={s.id}>
-                  <SectionHead>
-                    <SectionToggle type="button" aria-expanded={s.open} onClick={() => update(s.id, { open: !s.open })}>
-                      <span>{s.arquivo}</span>
-                    </SectionToggle>
-                    {s.open && (
-                      <RemoveLink type="button" onClick={() => removeDrawing(s)}>
-                        Remover arquivo
-                      </RemoveLink>
-                    )}
-                    <IconButton
-                      type="button"
-                      aria-label={s.open ? "Recolher" : "Expandir"}
-                      aria-expanded={s.open}
-                      onClick={() => update(s.id, { open: !s.open })}
-                    >
-                      {s.open ? <CaretUp size={24} /> : <CaretDown size={24} />}
-                    </IconButton>
-                  </SectionHead>
-
-                  {s.open && s.status === "lendo" && <Soft>Lendo o desenho…</Soft>}
-                  {s.open && s.status === "erro" && <Notice>{s.erro}</Notice>}
-                  {s.open && s.status === "ok" && s.rows.length === 0 && <Soft>Nenhum material encontrado neste arquivo.</Soft>}
-                  {s.open && s.rows.length > 0 && (
-                    <Grid role="table" aria-label={`Materiais de ${s.arquivo}`}>
-                      <div role="row">
-                        {["Descrição", "Ø", "Qtd", "Un.", "Peso (kg)", "Valor unit. (R$/m)", "Total"].map((h) => (
-                          <Soft key={h} role="columnheader">
-                            {h}
-                          </Soft>
-                        ))}
-                        <span />
-                      </div>
-                      {s.rows.map((r) => (
-                        <div role="row" key={r.id}>
-                          <Cell role="cell" title={r.descricao} $ellipsis>
-                            {r.descricao}
-                          </Cell>
-                          <Cell role="cell">{r.diametro}</Cell>
-                          <Input
-                            type="number"
-                            inputMode="decimal"
-                            step="any"
-                            min="0"
-                            placeholder="Qtd"
-                            aria-label={`Quantidade de ${r.descricao}`}
-                            value={r.qtd}
-                            onChange={(e) => edit(r.id, { qtd: e.target.value === "" ? 0 : Number(e.target.value) })}
-                          />
-                          <Cell role="cell">{r.unidade}</Cell>
-                          <Cell role="cell">{formatNumber(r.peso)}</Cell>
-                          <Input
-                            type="number"
-                            inputMode="decimal"
-                            step="0.01"
-                            min="0"
-                            placeholder="Adicione um valor"
-                            aria-label={`Valor unitário de ${r.descricao}`}
-                            value={r.preco || ""}
-                            onChange={(e) => setPrice(r.key, e.target.value)}
-                            onBlur={() => persistPrice(r)}
-                          />
-                          <Cell role="cell">{formatBRL(r.total)}</Cell>
-                          <IconButton type="button" aria-label={`Remover ${r.descricao}`} onClick={() => edit(r.id, { removed: true })}>
-                            <Trash size={20} />
-                          </IconButton>
-                        </div>
-                      ))}
-                    </Grid>
-                  )}
-                </Section>
-              ))}
-            </div>
-
-            <Totals>
-              <div>
-                <h3>Valor final</h3>
-                <strong>{formatBRL(valorTotal)}</strong>
-              </div>
-              <div>
-                <span>Peso total:</span>
-                <b>{formatNumber(pesoTotal)} kg</b>
-              </div>
-            </Totals>
-          </MaterialsCard>
-        </BodyInner>
+        <QuoteEditor
+          uploadTitle="Faça o upload dos arquivos em PDF aqui"
+          uploadText="Os arquivos devem ter um tamanho máximo de 100mb."
+          sections={sections}
+          valorTotal={valorTotal}
+          pesoTotal={pesoTotal}
+          onFiles={handleFiles}
+          onRemoveFile={removeDrawing}
+          onToggle={(s) => update(s.id, { open: !s.open })}
+          onQty={(r, qtd) => edit(r.id, { qtd })}
+          onPrice={(r, value) => setPrices((p) => ({ ...p, [r.key]: value }))}
+          onPriceBlur={persistPrice}
+          onRemoveRow={(r) => edit(r.id, { removed: true })}
+        />
       </Body>
 
       <Footer>
@@ -295,11 +165,11 @@ export default function NewQuote() {
             <Soft>A IA pode cometer erros, verifique todas as informações antes de fechar seu orçamento.</Soft>
           </TitleBlock>
           <SaveArea>
-            <SaveButton type="button" onClick={handleSave} disabled={saving}>
-              {saving ? "Salvando…" : "Salvar orçamento"}
+            <SaveButton type="button" onClick={handleSave}>
+              Salvar orçamento
               <Check size={24} />
             </SaveButton>
-            {status && (
+            {status && !naming && (
               <SaveStatus role="status" $tone={status.tone}>
                 {status.text}
               </SaveStatus>
@@ -307,6 +177,31 @@ export default function NewQuote() {
           </SaveArea>
         </FooterInner>
       </Footer>
+
+      {naming && (
+        <Modal
+          icon={FloppyDisk}
+          title="Salve seu orçamento"
+          text="Insira um nome para encontrar esse orçamento depois."
+          onClose={() => !saving && setNaming(false)}
+        >
+          <form onSubmit={saveNamed}>
+            <ModalInput
+              autoFocus
+              required
+              maxLength={120}
+              placeholder="Insira um nome para o orçamento"
+              aria-label="Nome do orçamento"
+              value={nome}
+              onChange={(e) => setNome(e.target.value)}
+            />
+            {status?.tone === "erro" && <ModalError role="alert">{status.text}</ModalError>}
+            <ModalButton type="submit" disabled={saving || !nome.trim()}>
+              {saving ? "Salvando…" : "Salvar"}
+            </ModalButton>
+          </form>
+        </Modal>
+      )}
     </Page>
   );
 }

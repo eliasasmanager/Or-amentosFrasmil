@@ -72,7 +72,8 @@ export const colors = {
   // Orçamentos (Figma "Frasmil")
   textSoft: "#797979", // subtítulos, cabeçalho da tabela e lista de arquivos
   remove: "#ed2121", // "Remover arquivo" e lixeiras
-  accent: "#ffc71d", // botão "Salvar orçamento"
+  accent: "#ffc71d", // botões principais, links do login e valores da Home
+  accentSoft: "#fff6dd", // item ativo do menu lateral
   backButton: "#d9d9d9",
 
   // Transparências (fundos de janelas e sombras)

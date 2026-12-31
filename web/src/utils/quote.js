@@ -25,3 +25,41 @@ export const materialKey = (item) => `${normalize(item.diametro)}|${normalize(it
 export const lineTotal = (qtd, preco) => Math.round((qtd || 0) * (preco || 0) * 100) / 100;
 
 export const sum = (list, pick) => list.reduce((acc, x) => acc + (pick(x) || 0), 0);
+
+// Cards da Home: valor total, valor aprovado e quantidade de orçamentos
+export function summarize(quotes) {
+  return {
+    total: sum(quotes, (q) => q.valor_total),
+    aprovado: sum(quotes.filter((q) => q.status === "aprovado"), (q) => q.valor_total),
+    quantidade: quotes.length,
+  };
+}
+
+export const startOfMonth = (now = new Date()) => new Date(now.getFullYear(), now.getMonth(), 1);
+export const daysAgo = (days, now = new Date()) => new Date(now.getTime() - days * 86400000);
+
+// Nome na lista: o digitado ao salvar; nos orçamentos antigos, o cliente do carimbo ou a O.S.
+export const quoteName = (q) => q.nome || q.cliente || (q.os ? `O.S. ${q.os}` : `Orçamento nº ${q.numero}`);
+
+// Item lido pela IA no formato do banco, com o último preço salvo do material
+export function itemFromAi(it, prices = {}) {
+  const { qty, unit } = parseQty(it.qtd);
+  const valor = prices[materialKey(it)] ?? 0;
+  return {
+    descricao: it.descricao,
+    diametro: it.diametro,
+    quantidade: qty ?? 0,
+    unidade: unit,
+    peso: parseNumber(it.peso) ?? 0,
+    valor_unitario: valor,
+    total: lineTotal(qty, valor),
+  };
+}
+
+// Botões da paginação: 1 2 3 4 … 14 (null = reticências)
+export function pageList(current, count) {
+  if (count <= 5) return Array.from({ length: count }, (_, i) => i + 1);
+  const keep = new Set([1, count, current - 1, current, current + 1, ...(current <= 3 ? [2, 3, 4] : []), ...(current >= count - 2 ? [count - 3, count - 2, count - 1] : [])]);
+  const pages = [...keep].filter((p) => p >= 1 && p <= count).sort((a, b) => a - b);
+  return pages.flatMap((p, i) => (i && p - pages[i - 1] > 1 ? [null, p] : [p]));
+}

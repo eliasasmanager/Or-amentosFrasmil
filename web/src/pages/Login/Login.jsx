@@ -1,49 +1,68 @@
 import { useState } from "react";
+import { Envelope } from "@phosphor-icons/react";
 import { supabase } from "../../services/supabaseClient.js";
-import { Card, ErrorText, Field, Screen, SubmitButton } from "./Login.styles.js";
+import AuthShell from "./AuthShell.jsx";
+import ForgotPassword from "./ForgotPassword.jsx";
+import PasswordInput from "./PasswordInput.jsx";
+import { ErrorText, Fields, InputBox, PrimaryButton, TextButton, TitleBlock, VisuallyHidden } from "./Login.styles.js";
 
 // Entrada da equipe. Os usuários são criados no painel do Supabase (cadastro aberto desligado).
-export default function Login() {
+export default function Login({ onRecovery }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [forgot, setForgot] = useState(false);
 
   async function handleSubmit(event) {
     event.preventDefault();
     setLoading(true);
     setError("");
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
+    const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
     if (error) setError("E-mail ou senha incorretos.");
     setLoading(false);
   }
 
+  if (forgot) {
+    return <ForgotPassword initialEmail={email} onBack={() => setForgot(false)} onRecovery={onRecovery} />;
+  }
+
   return (
-    <Screen>
-      <Card onSubmit={handleSubmit}>
-        <div>
-          <h1>Orçamentos</h1>
-          <p>Entre com seu e-mail e senha.</p>
-        </div>
-        <Field>
-          E-mail
-          <input type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
-        </Field>
-        <Field>
-          Senha
+    <AuthShell onSubmit={handleSubmit}>
+      <TitleBlock>
+        <h1>Seja bem-vindo(a) novamente!</h1>
+        <p>Informe seu e-mail e senha para acessar o sistema</p>
+      </TitleBlock>
+
+      <Fields>
+        <InputBox>
+          <Envelope size={20} aria-hidden="true" />
+          <VisuallyHidden>E-mail</VisuallyHidden>
           <input
-            type="password"
-            autoComplete="current-password"
+            type="email"
+            autoComplete="email"
+            placeholder="Email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
             required
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
           />
-        </Field>
+        </InputBox>
+        <PasswordInput
+          label="Senha"
+          placeholder="Senha"
+          autoComplete="current-password"
+          value={password}
+          onChange={setPassword}
+        />
         {error && <ErrorText role="alert">{error}</ErrorText>}
-        <SubmitButton type="submit" disabled={loading}>
-          {loading ? "Entrando…" : "Entrar"}
-        </SubmitButton>
-      </Card>
-    </Screen>
+      </Fields>
+
+      <PrimaryButton type="submit" disabled={loading}>
+        {loading ? "Entrando…" : "Entrar"}
+      </PrimaryButton>
+      <TextButton type="button" onClick={() => setForgot(true)}>
+        Esqueci minha senha
+      </TextButton>
+    </AuthShell>
   );
 }
